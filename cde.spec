@@ -27,7 +27,7 @@ Version:        2.5.3^20261211git59ec892a3
 # specs and then fails to find programs/dtdocbook/tcl/docbook.tcl.
 # build-srpm.sh derives the same name.
 %global srcname %{name}-%(echo '%{version}' | sed 's/[^0-9.][0-9]*git/-/')
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Common Desktop Environment
 
 License:        LGPL-2.0-or-later
@@ -370,6 +370,8 @@ cat <<'EOF'
  4. To start a CDE session from startx instead, drop in ~/.xinitrc:
         exec /etc/cde/Xsession
     and (optionally) copy /usr/share/cde/config/sys.dtprofile to ~/.dtprofile.
+    On the kmscon console (Fedora 45+) run it as:
+        kmscon-launch-gui startx
 
  See /usr/share/doc/cde/README.Fedora for the full layout, font
  dependency notes, and troubleshooting tips.
@@ -542,6 +544,11 @@ fi
 %{_datadir}/cde/share/palettes/desc.ja_JP.UTF-8
 
 %changelog
+* Sat Dec 12 2026 Trung Lê <8@tle.id.au> - 2.5.3^20261211git59ec892a3-2
+- dtlogin.service: conflict with and order after kmsconvt@tty1.service so
+  kmscon (the default console from Fedora 45) releases tty1 before X starts
+- Document kmscon-launch-gui for starting CDE with startx from kmscon
+
 * Sat Dec 12 2026 Trung Lê <8@tle.id.au> - 2.5.3^20261211git59ec892a3-1
 - Rebase onto upstream master snapshot 59ec892a3
 - Drop Patches 0003-0008, 0010-0012 and 0014 (FHS migration, upstreamed)

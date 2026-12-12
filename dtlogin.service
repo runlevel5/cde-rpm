@@ -3,8 +3,11 @@ Description=CDE Display Manager (dtlogin)
 Documentation=man:dtlogin(1)
 After=systemd-user-sessions.service plymouth-quit.service rpcbind.service
 Wants=rpcbind.service
-Conflicts=getty@tty1.service
-After=getty@tty1.service
+# tty1 is owned by getty@tty1 (fbcon) or, on Fedora 45+, by kmsconvt@tty1
+# (kmscon). kmscon keeps DRM master on its VT, so it must be stopped before
+# dtlogin starts the X server there -- same pair gdm and sddm declare.
+Conflicts=getty@tty1.service kmsconvt@tty1.service
+After=getty@tty1.service kmsconvt@tty1.service
 
 [Service]
 Type=simple

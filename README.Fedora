@@ -61,6 +61,22 @@ You can also run CDE under your existing display manager by writing a
     cp /usr/share/cde/config/sys.dtprofile ~/.dtprofile     # optional template
     startx
 
+On Fedora 45 and later the text console is kmscon, not the kernel console,
+and a bare startx does not work from it: kmscon keeps the GPU (DRM master)
+until told to release it. Start the session through kmscon's wrapper:
+
+    kmscon-launch-gui startx
+
+The wrapper asks kmscon to release the GPU, runs startx, and takes the
+console back when the session ends. If "tty" prints /dev/ttyN (a kernel
+console) rather than /dev/pts/N, plain startx is still correct. To keep one
+classic console for this instead:
+
+    sudo systemctl mask kmsconvt@tty5
+    sudo systemctl enable --now getty@tty5      # then Ctrl+Alt+F5
+
+dtlogin.service is unaffected: it stops kmscon on tty1 before starting X.
+
 Calendar manager (dtcm) and ToolTalk
 ------------------------------------
 dtcm (Calendar) and the various ToolTalk-aware actions need rpcbind
