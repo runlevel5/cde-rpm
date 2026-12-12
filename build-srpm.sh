@@ -23,7 +23,10 @@ if [ ! -f "$SPEC" ]; then
 fi
 
 VERSION=$(awk -F'[][, ]+' '/^Version:/{print $2; exit}' "$SPEC")
-TARBALL="${NAME}-${VERSION}.tar.xz"
+# Must match %{srcname} in cde.spec: "^<date>git" collapses to "-" so no
+# caret ends up in the build path.
+SRCNAME="${NAME}-$(printf '%s' "$VERSION" | sed 's/[^0-9.][0-9]*git/-/')"
+TARBALL="${SRCNAME}.tar.xz"
 TOPDIR=$(rpm --eval %_topdir 2>/dev/null || echo "$HOME/rpmbuild")
 
 CDE_SRC_DIR=${CDE_SRC_DIR:-}
@@ -63,7 +66,26 @@ made_dist=0
 WORKDIR=$(mktemp -d)
 trap 'rm -rf "$WORKDIR"' EXIT
 
-if [ -f "$CDE_SRC_DIR/Makefile" ] && grep -q '^dist:' "$CDE_SRC_DIR/Makefile" 2>/dev/null; then
+# Snapshot versions (2.5.3^<date>git<hash>) can't come from `make dist`,
+# which names its tarball after the plain AC_INIT version; go straight to
+# git archive and check the checkout is on the commit the spec names.
+SNAP_COMMIT=
+case "$VERSION" in
+    *^*git*) SNAP_COMMIT=${VERSION##*git} ;;
+esac
+if [ -n "$SNAP_COMMIT" ]; then
+    head_commit=$(cd "$CDE_SRC_DIR" && git rev-parse HEAD 2>/dev/null || true)
+    case "$head_commit" in
+        "$SNAP_COMMIT"*) ;;
+        *)
+            echo "Error: spec wants upstream commit $SNAP_COMMIT but $CDE_SRC_DIR is at ${head_commit:-<not a git checkout>}." >&2
+            echo "       git checkout $SNAP_COMMIT in the source tree, or update Version: in cde.spec." >&2
+            exit 5
+            ;;
+    esac
+fi
+
+if [ -z "$SNAP_COMMIT" ] && [ -f "$CDE_SRC_DIR/Makefile" ] && grep -q '^dist:' "$CDE_SRC_DIR/Makefile" 2>/dev/null; then
     if (cd "$CDE_SRC_DIR" && make dist) >"$WORKDIR/dist.log" 2>&1 \
        && [ -f "$CDE_SRC_DIR/$TARBALL" ]; then
         echo "    used: make dist"
@@ -80,7 +102,7 @@ if [ "$made_dist" -eq 0 ]; then
         exit 4
     fi
     echo "    used: git archive HEAD"
-    (cd "$CDE_SRC_DIR" && git archive --format=tar --prefix="${NAME}-${VERSION}/" HEAD) \
+    (cd "$CDE_SRC_DIR" && git archive --format=tar --prefix="${SRCNAME}/" HEAD) \
         | xz -c > "$TOPDIR/SOURCES/$TARBALL"
 fi
 

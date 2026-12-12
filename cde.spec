@@ -15,13 +15,24 @@
 #   - /usr/dt/bin -> /usr/bin and /usr/dt/include -> /usr/include compat links
 
 Name:           cde
-Version:        2.5.3
+# Snapshot of upstream master (2.5.3 + 274 commits):
+#   59ec892a3e49fd4e3c533c7e295676965bb8928b, 2026-12-11
+# build-srpm.sh archives whatever HEAD the --source-dir checkout is on, so
+# check that commit out before building. Keep Version a literal string --
+# build-srpm.sh parses it with awk.
+Version:        2.5.3^20261211git59ec892a3
+# Tarball / source directory name: the version with "^<date>git" collapsed
+# to "-" (cde-2.5.3-59ec892a3). The caret must not appear in the build
+# path -- dtdocbook's `instant` treats ^ as an escape in its translation
+# specs and then fails to find programs/dtdocbook/tcl/docbook.tcl.
+# build-srpm.sh derives the same name.
+%global srcname %{name}-%(echo '%{version}' | sed 's/[^0-9.][0-9]*git/-/')
 Release:        1%{?dist}
 Summary:        Common Desktop Environment
 
 License:        LGPL-2.0-or-later
 URL:            https://sourceforge.net/projects/cdesktopenv/
-Source0:        %{name}-%{version}.tar.xz
+Source0:        %{srcname}.tar.xz
 Source1:        cde.pam
 Source2:        dtlogin.service
 Source3:        cde.desktop
@@ -29,55 +40,17 @@ Source4:        ld.so.conf-cde.conf
 Source5:        README.Fedora
 Source6:        rpc.cmsd.service
 
-# Add an include/config.h stub that forwards to cde_config.h, so Motif's
-# private headers (Xm/DisplayP.h etc.) can resolve <config.h>.
-Patch1:         0002-include-config-h-stub-for-motif.patch
-# Make CDE_INSTALLATION_TOP / CDE_CONFIGURATION_TOP / CDE_LOGFILES_TOP
-# overridable via --with-cde-{config,state,libexec,data}-dir flags.
-Patch2:         0003-configure-make-cde-paths-overridable.patch
-# Convert raw "/usr/dt/...", "/etc/dt/...", "/var/dt/..." string literals
-# in C/C++ source to CDE_*_TOP macros.
-Patch3:         0004-cleanup-cc-literals-use-cde-macros.patch
-# Equivalent cleanup for the .src files that go through tradcpp at build time.
-Patch4:         0005-cleanup-src-files-use-cde-macros.patch
-# Convert contrib/ templates to autoconf .in files.
-Patch5:         0006-contrib-convert-to-autoconf-in-files.patch
-# util/check-fhs.sh validation gate.
-Patch6:         0007-util-add-check-fhs-validation.patch
-# Split CDE_DATA_TOP from CDE_INSTALLATION_TOP; rename dt{mail,cm}.dt to .src.
-Patch7:         0008-split-data-top-and-finish-dt-conversion.patch
-# Finish the FHS migration for dtinfo and the data-only directories:
-# fix the second InfoLibSearchPath copy of /usr/dt missed by Patch0008,
-# and drop the /share/ infix + legacy compat symlinks from
-# backdrops/palettes so the install layout matches the compiled-in
-# DT_BACKDROPSEARCHPATH/DTINFOLIBSEARCHPATH probes.
-Patch9:         0010-fhs-finish-dtinfo-and-data-dirs.patch
-# dtinfo ToolTalk ptypes hardcode legacy /usr/dt paths in their
-# start-string. These strings are baked into the compiled types.xdr
-# at build time, so configure flags do NOT redirect them. Without
-# this patch DtInfo_LoadInfoLib comes back TT_ERR_PTYPE_START and
-# dtinfo never opens from any desktop launch path.
-Patch10:        0011-tttypes-fhs-dtinfo-ptype-paths.patch
-# Plug two Makefile.am misses surfaced by util/check-fhs.sh:
-# lib/DtSvc was missing -DCDE_LOGFILES_TOP (MsgLog.c / DtEncap/nls.c
-# fell back to /var/dt/tmp), and dtspcd had -DCDE_CONFIGURATION_TOP=
-# ${prefix} (a pre-existing upstream typo, pinned the SPC config dir
-# to PREFIX/config instead of honoring --with-cde-config-dir).
-Patch11:        0012-fhs-followup-makefile-defines.patch
+# The FHS migration (former Patches 0003-0008, 0010-0012, 0014) is upstream
+# as of this snapshot, and former Patch 0002 (config.h stub for Motif's
+# DisplayP.h) is superseded by upstream 2f78dd4cb. Only fixes that have not
+# been upstreamed yet remain below.
+
 # Application Manager entries (/usr/share/cde/appconfig/appmanager/.../Dtcalc
 # etc.) must be executable for dtfile to treat them as actions. The upstream
 # build copies programs/types/action (mode 0644) into each appmgr file and
 # inherits the 0644 mode; without this dtfile opens them in dtpad instead of
 # launching the action. Patches the appmgr.am template to chmod +x.
 Patch12:        0013-appmgr-make-action-files-executable.patch
-# Help Manager .hf families pointed *.bitmap at @prefix@/appconfig/help/...
-# which with --prefix=/usr resolves to /usr/appconfig/help/.../cdelogo.pm
-# (does not exist), so dthelpview renders "Missing Graphics" beside the
-# "Common Desktop Environment" and "Overview and Basic Desktop Skills"
-# section headers. Route the path through @CDE_DATA_TOP@ like every other
-# data-tree reference.
-Patch13:        0014-help-hf-bitmap-paths.patch
-
 # Print Manager's (dtprintinfo) Help/About text pane should be white like every
 # other CDE help viewer, but it inherits the desktop palette. The white help
 # DisplayArea override lives in the shared Dt resources and is pulled into each
@@ -129,7 +102,19 @@ BuildRequires:  gettext-devel
 BuildRequires:  bdftopcf
 BuildRequires:  xorg-x11-fonts-misc
 BuildRequires:  sessreg
+# configure now requires xrdb (path is baked into the session scripts)
+BuildRequires:  xrdb
 BuildRequires:  xorg-x11-xbitmaps
+# gencat is run under each target locale (LANG=de_DE.UTF-8 etc.); without
+# the locale definitions in the build root it falls back to C, rejects every
+# non-ASCII message ("invalid character: message ignored") and the
+# dtprintinfo catalogue fails the build outright.
+BuildRequires:  glibc-langpack-en
+BuildRequires:  glibc-langpack-de
+BuildRequires:  glibc-langpack-fr
+BuildRequires:  glibc-langpack-es
+BuildRequires:  glibc-langpack-it
+BuildRequires:  glibc-langpack-ja
 # onsgmls (only needed if building docs)
 BuildRequires:  opensp
 BuildRequires:  systemd-rpm-macros
@@ -144,6 +129,7 @@ Requires:       ncompress
 # extractor doesn't follow that symlink, so advertise the path explicitly.
 Provides:       /usr/dt/bin/dtksh
 Requires:       sessreg
+Requires:       xrdb
 Requires:       xorg-x11-fonts-misc
 # CDE fontaliases reference -adobe-{helvetica,times,courier}-*-iso8859-1
 # bitmap PCFs. Fedora ships those families only as iso10646-1 by default;
@@ -238,16 +224,16 @@ Japanese (ja_JP.UTF-8) localization for CDE.
 
 # -----------------------------------------------------------------------------
 %prep
-%autosetup -n %{name}-%{version} -p1
+%autosetup -n %{srcname} -p1
 
 
 %build
 ./autogen.sh
 # Full FHS layout. %configure forces bin/lib/include/man into the standard
-# Fedora locations; the --with-cde-* flags (Patch0003) steer CDE's
-# arch-independent data namespace into /usr/share/cde, configuration into
-# /etc/cde, runtime state into /var/lib/cde, internal helpers into
-# /usr/libexec/cde. Patch0008 makes the codebase actually honor those.
+# Fedora locations; the --with-cde-* flags steer CDE's arch-independent
+# data namespace (including the factory-default config tree) into
+# /usr/share/cde, administrator configuration into /etc/cde, runtime state
+# into /var/lib/cde, internal helpers into /usr/libexec/cde.
 export CFLAGS="%{optflags} -Wno-error -Wno-format-truncation -Wno-write-strings -Wno-unused-result -fno-strict-aliasing -fcommon"
 export CXXFLAGS="$CFLAGS"
 export LDFLAGS="%{?build_ldflags} -Wl,-z,notext"
@@ -265,23 +251,18 @@ export LDFLAGS="%{?build_ldflags} -Wl,-z,notext"
     --enable-spanish \
     --enable-italian \
     --enable-japanese
-# Note: do NOT pass --enable-docs. configure.ac's AC_ARG_ENABLE has both
-# action-if-given branches set disable_docs=yes, so passing either flag
-# disables docs. The default (no flag) sets BUILD_DOCS=true.
+# Docs are built by default; --enable-docs is not needed.
 
 %make_build
 
 %install
 %make_install
 
-# Patch0008 migrated the CDE arch-independent data tree to $(CDE_DATA_TOP)
-# but left the "config" subdir on $(CDE_INSTALLATION_TOP). With --prefix=/usr
-# that puts config at /usr/config -- non-FHS. Move it to /etc/cde/config
-# where CDE_CONFIGURATION_TOP already points.
-if [ -d %{buildroot}/usr/config ]; then
-    mkdir -p %{buildroot}%{_sysconfdir}/cde
-    mv %{buildroot}/usr/config %{buildroot}%{_sysconfdir}/cde/config
-fi
+# Upstream installs the factory-default config tree (Xsession.d, dtlogin
+# scripts, sys.dtprofile, per-locale defaults) read-only under
+# $(CDE_DATA_TOP)/config = /usr/share/cde/config. /etc/cde/config is the
+# administrator override directory; ship it empty.
+install -d %{buildroot}%{_sysconfdir}/cde/config
 
 # Xsession is CDE's per-login bootstrap script (modeled after
 # /etc/gdm/Xsession). FHS-idiomatic location is /etc/<dm>/Xsession; move
@@ -297,8 +278,7 @@ fi
 # $(CDE_INSTALLATION_TOP). With --prefix=/usr that's root-level pollution
 # at /usr/CONTRIBUTORS etc. We ship the docs via %doc/%license. Drop them.
 # (KEEP /usr/copyright -- dthello reads it as the CDE splash-screen text;
-# deleting it breaks the loading screen.) The backdrops/palettes compat
-# symlinks are dropped at the Makefile level by Patch0010.
+# deleting it breaks the loading screen.)
 rm -f %{buildroot}/usr/CONTRIBUTORS \
       %{buildroot}/usr/COPYING \
       %{buildroot}/usr/HISTORY \
@@ -389,7 +369,7 @@ cat <<'EOF'
 
  4. To start a CDE session from startx instead, drop in ~/.xinitrc:
         exec /etc/cde/Xsession
-    and (optionally) copy /etc/cde/config/sys.dtprofile to ~/.dtprofile.
+    and (optionally) copy /usr/share/cde/config/sys.dtprofile to ~/.dtprofile.
 
  See /usr/share/doc/cde/README.Fedora for the full layout, font
  dependency notes, and troubleshooting tips.
@@ -439,8 +419,6 @@ fi
 %config(noreplace) %{_sysconfdir}/cde/Xsession
 %dir %{_libdir}/cde
 %{_libdir}/cde/dtdocbook
-%dir %{_libdir}/dtksh
-%{_libdir}/dtksh/DtFuncs.dtsh
 %dir %{_libexecdir}/cde
 %{_libexecdir}/cde/dtdocbook
 # CDE arch-independent data namespace at /usr/share/cde
@@ -448,7 +426,10 @@ fi
 %{_datadir}/cde/app-defaults
 %{_datadir}/cde/appconfig
 %{_datadir}/cde/backdrops
+# Factory-default configuration (read-only; overrides go in /etc/cde/config)
+%{_datadir}/cde/config
 %{_datadir}/cde/dtdocbook
+%{_datadir}/cde/dtksh
 %{_datadir}/cde/fontaliases
 # infolib is owned by the cde-doc subpackage
 %{_datadir}/cde/palettes
@@ -458,6 +439,11 @@ fi
 %{_datadir}/cde/share
 %dir %{_datadir}/cde/lib
 %{_datadir}/cde/lib/nls
+%exclude %{_datadir}/cde/config/de_DE.UTF-8
+%exclude %{_datadir}/cde/config/fr_FR.UTF-8
+%exclude %{_datadir}/cde/config/es_ES.UTF-8
+%exclude %{_datadir}/cde/config/it_IT.UTF-8
+%exclude %{_datadir}/cde/config/ja_JP.UTF-8
 %exclude %{_datadir}/cde/app-defaults/de_DE.UTF-8
 %exclude %{_datadir}/cde/app-defaults/fr_FR.UTF-8
 %exclude %{_datadir}/cde/app-defaults/es_ES.UTF-8
@@ -481,13 +467,8 @@ fi
 %exclude %{_datadir}/cde/lib/nls/msg/ja_JP.UTF-8
 # Config under /etc/cde
 %dir %{_sysconfdir}/cde
-%config(noreplace) %{_sysconfdir}/cde/config
+%dir %{_sysconfdir}/cde/config
 %{_sysconfdir}/cde/fontaliases
-%exclude %{_sysconfdir}/cde/config/de_DE.UTF-8
-%exclude %{_sysconfdir}/cde/config/fr_FR.UTF-8
-%exclude %{_sysconfdir}/cde/config/es_ES.UTF-8
-%exclude %{_sysconfdir}/cde/config/it_IT.UTF-8
-%exclude %{_sysconfdir}/cde/config/ja_JP.UTF-8
 # FHS integration files
 %config(noreplace) %{_sysconfdir}/pam.d/dtlogin
 %config(noreplace) %{_sysconfdir}/pam.d/dtsession
@@ -516,7 +497,7 @@ fi
 
 %files langpack-de
 %{_datadir}/cde/app-defaults/de_DE.UTF-8
-%{_sysconfdir}/cde/config/de_DE.UTF-8
+%{_datadir}/cde/config/de_DE.UTF-8
 %{_datadir}/cde/appconfig/types/de_DE.UTF-8
 %{_datadir}/cde/appconfig/appmanager/de_DE.UTF-8
 %{_datadir}/cde/lib/nls/msg/de_DE.UTF-8
@@ -525,7 +506,7 @@ fi
 
 %files langpack-fr
 %{_datadir}/cde/app-defaults/fr_FR.UTF-8
-%{_sysconfdir}/cde/config/fr_FR.UTF-8
+%{_datadir}/cde/config/fr_FR.UTF-8
 %{_datadir}/cde/appconfig/types/fr_FR.UTF-8
 %{_datadir}/cde/appconfig/appmanager/fr_FR.UTF-8
 %{_datadir}/cde/lib/nls/msg/fr_FR.UTF-8
@@ -534,7 +515,7 @@ fi
 
 %files langpack-es
 %{_datadir}/cde/app-defaults/es_ES.UTF-8
-%{_sysconfdir}/cde/config/es_ES.UTF-8
+%{_datadir}/cde/config/es_ES.UTF-8
 %{_datadir}/cde/appconfig/types/es_ES.UTF-8
 %{_datadir}/cde/appconfig/appmanager/es_ES.UTF-8
 %{_datadir}/cde/lib/nls/msg/es_ES.UTF-8
@@ -543,7 +524,7 @@ fi
 
 %files langpack-it
 %{_datadir}/cde/app-defaults/it_IT.UTF-8
-%{_sysconfdir}/cde/config/it_IT.UTF-8
+%{_datadir}/cde/config/it_IT.UTF-8
 %{_datadir}/cde/appconfig/types/it_IT.UTF-8
 %{_datadir}/cde/appconfig/appmanager/it_IT.UTF-8
 %{_datadir}/cde/lib/nls/msg/it_IT.UTF-8
@@ -552,7 +533,7 @@ fi
 
 %files langpack-ja
 %{_datadir}/cde/app-defaults/ja_JP.UTF-8
-%{_sysconfdir}/cde/config/ja_JP.UTF-8
+%{_datadir}/cde/config/ja_JP.UTF-8
 %{_datadir}/cde/appconfig/types/ja_JP.UTF-8
 %{_datadir}/cde/appconfig/appmanager/ja_JP.UTF-8
 %{_datadir}/cde/appconfig/icons/ja
@@ -561,6 +542,15 @@ fi
 %{_datadir}/cde/share/palettes/desc.ja_JP.UTF-8
 
 %changelog
+* Sat Dec 12 2026 Trung Lê <8@tle.id.au> - 2.5.3^20261211git59ec892a3-1
+- Rebase onto upstream master snapshot 59ec892a3
+- Drop Patches 0003-0008, 0010-0012 and 0014 (FHS migration, upstreamed)
+- Drop Patch 0002 (config.h stub; superseded by upstream 2f78dd4cb)
+- Factory-default config tree moves from /etc/cde/config to
+  /usr/share/cde/config, following upstream; /etc/cde/config is now an
+  empty administrator override directory
+- DtFuncs.dtsh moves from %%{_libdir}/dtksh to /usr/share/cde/dtksh
+
 * Fri May 15 2026 Trung Lê <8@tle.id.au> - 2.5.3-1
 - Initial Fedora packaging (--prefix=/usr/dt with FHS placement of
   binaries, libraries, headers and man pages under /usr/{bin,lib64,include,share/man}).

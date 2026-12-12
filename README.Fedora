@@ -9,19 +9,22 @@ This package follows the Filesystem Hierarchy Standard (FHS):
     /usr/bin/Xsession               symlink -> /etc/cde/Xsession
     /usr/lib64/libDt*.so*           CDE shared libraries
     /usr/lib64/libtt*.so*           ToolTalk libraries
-    /usr/lib64/{cde,dtksh}/         CDE-internal helpers
+    /usr/lib64/cde/                 CDE-internal helpers
     /usr/libexec/cde/               CDE-internal libexec helpers
     /usr/include/{Dt,Tt,csa}/       development headers
     /usr/share/man/man{1,3,4,5,6}/  manual pages
     /usr/share/cde/                 CDE arch-independent data
         app-defaults/               X resource defaults per locale
         appconfig/                  types, icons, help, appmanager
+        config/                     factory defaults: Xsession.d, dtlogin
+                                    scripts, sys.dtprofile (read-only)
+        dtksh/                      DtFuncs.dtsh
         share/{backdrops,palettes}/
         infolib/                    dtinfo content
         lib/nls/msg/                X/Open NLS message catalogues
         fontaliases/                CDE -> X11 font alias table
     /etc/cde/
-        config/                     Xsession.d, dtlogin scripts
+        config/                     administrator overrides (ships empty)
         Xsession                    per-login bootstrap (real file)
         fontaliases/                same as above (different fontpath entry)
     /etc/pam.d/{dtlogin,dtsession}  PAM configuration
@@ -55,7 +58,7 @@ You can also run CDE under your existing display manager by writing a
     exec /etc/cde/Xsession
     EOF
     chmod +x ~/.xinitrc
-    cp /etc/cde/config/sys.dtprofile ~/.dtprofile     # optional template
+    cp /usr/share/cde/config/sys.dtprofile ~/.dtprofile     # optional template
     startx
 
 Calendar manager (dtcm) and ToolTalk
