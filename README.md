@@ -121,6 +121,20 @@ Then from a text console:
 
     startx
 
+On Fedora 45 and later the text console is kmscon rather than the kernel
+console, and a bare `startx` does not work there: kmscon keeps the GPU
+(DRM master) until it is told to let go. Use the wrapper kmscon ships:
+
+    kmscon-launch-gui startx
+
+It asks kmscon to release the GPU, runs `startx`, and takes the console
+back when the session ends. On a kernel console (`tty` prints `/dev/ttyN`
+rather than `/dev/pts/N`) plain `startx` is still the right command. If
+you'd rather keep one classic console around for this:
+
+    sudo systemctl mask kmsconvt@tty5
+    sudo systemctl enable --now getty@tty5      # then Ctrl+Alt+F5
+
 `Xsession` performs the same bootstrap dtlogin would (sets `LANG`,
 sources `~/.dtprofile`, applies X resources, starts ToolTalk) and then
 execs `dtsession`, the actual session manager. Errors land in
