@@ -16,18 +16,8 @@ Layout
     cde.desktop                     # /usr/share/xsessions/ entry
     ld.so.conf-cde.conf             # placeholder ld.so.conf.d hook
     README.Fedora                   # installed in the doc subpackage
-    0002-include-config-h-stub-for-motif.patch
-    0003-configure-make-cde-paths-overridable.patch
-    0004-cleanup-cc-literals-use-cde-macros.patch
-    0005-cleanup-src-files-use-cde-macros.patch
-    0006-contrib-convert-to-autoconf-in-files.patch
-    0007-util-add-check-fhs-validation.patch
-    0008-split-data-top-and-finish-dt-conversion.patch
-    0010-fhs-finish-dtinfo-and-data-dirs.patch
-    0011-tttypes-fhs-dtinfo-ptype-paths.patch
-    0012-fhs-followup-makefile-defines.patch
     0013-appmgr-make-action-files-executable.patch
-    0014-help-hf-bitmap-paths.patch
+    0015-dtprintinfo-install-app-defaults.patch
     build-srpm.sh                   # SRPM/RPM build driver
 
 Subpackages produced
@@ -54,7 +44,7 @@ plus a small set of CDE-owned subdirs under `/usr/share/cde`,
     /usr/bin/Xsession               symlink -> /etc/cde/Xsession
     /usr/lib64/libDt*.so*           shared libraries
     /usr/lib64/libtt*.so*           ToolTalk libraries
-    /usr/lib64/{cde,dtksh}/         CDE-internal helpers
+    /usr/lib64/cde/                 CDE-internal helpers
     /usr/libexec/cde/               CDE-internal libexec helpers
     /usr/include/{Dt,Tt,csa}/       development headers
     /usr/share/man/man{1,3,4,5,6}/  manual pages
@@ -65,9 +55,12 @@ plus a small set of CDE-owned subdirs under `/usr/share/cde`,
         infolib/                    dtinfo content
         lib/nls/                    X/Open NLS message catalogues
         fontaliases/                CDE -> X11 font alias table
+        config/                     factory defaults: Xsession.d, dtlogin
+                                    scripts, sys.dtprofile (read-only)
+        dtksh/                      DtFuncs.dtsh
     /etc/cde/
         Xsession                    per-login bootstrap (the real file)
-        config/                     Xsession.d, dtlogin scripts, sys.dtprofile
+        config/                     administrator overrides (ships empty)
         fontaliases/                same alias table, different fontpath entry
     /etc/pam.d/{dtlogin,dtsession}  PAM configuration
     /var/lib/cde/                   runtime state (replaces /var/dt)
@@ -75,9 +68,9 @@ plus a small set of CDE-owned subdirs under `/usr/share/cde`,
     /usr/lib/systemd/system/{dtlogin,rpc.cmsd}.service
     /usr/share/xsessions/cde.desktop
 
-The FHS migration is driven by Patches 0003–0008/0010/0011 — the
-upstream source originally hardcodes `/usr/dt`, `/etc/dt`, and
-`/var/dt` throughout. See README.Fedora for the user-facing summary.
+The FHS migration started as patches in this repo and is now upstream —
+the source originally hardcoded `/usr/dt`, `/etc/dt`, and `/var/dt`
+throughout. See README.Fedora for the user-facing summary.
 
 Building
 --------
@@ -96,9 +89,10 @@ Options:
     --installdeps      run `sudo dnf builddep` first
     --rpm              build binary RPMs (default: SRPM only)
 
-The script tries `make dist` first; if that fails (or the source tree
-isn't autoreconf'd), it falls back to `git archive HEAD | xz` to produce
-the source tarball.
+For a snapshot version the script checks that the source tree is on the
+commit named in the spec, then runs `git archive HEAD | xz` to produce
+the source tarball. For a plain release version it tries `make dist`
+first and falls back to `git archive`.
 
 Starting a CDE session
 ----------------------
@@ -121,7 +115,7 @@ Drop in a `~/.xinitrc` that hands control to CDE's session bootstrap:
 
 If you don't already have one, copy CDE's user profile template:
 
-    cp /etc/cde/config/sys.dtprofile ~/.dtprofile
+    cp /usr/share/cde/config/sys.dtprofile ~/.dtprofile
 
 Then from a text console:
 
@@ -154,52 +148,13 @@ To go back to gdm:
 Patches
 -------
 
-All fourteen patches apply on top of upstream master. The first two are
-narrow build fixes; the rest implement and finish the FHS migration
-plus a handful of first-boot fixups.
+The spec tracks an upstream master snapshot (the commit is named in the
+`Version:` line of `cde.spec`; `build-srpm.sh` refuses to build from any
+other checkout). The FHS migration that used to be carried here as
+Patches 0003–0008, 0010–0012 and 0014 is upstream as of that snapshot,
+and Patch 0002 (the `config.h` stub for Motif's `DisplayP.h`) was
+superseded by upstream commit 2f78dd4cb. Two patches remain:
 
-  * **0002** -- add `include/config.h` that forwards to
-    `cde_config.h`. Fedora's motif-devel ships private headers
-    (`Xm/DisplayP.h` etc.) that do `#ifdef HAVE_CONFIG_H #include
-    <config.h>`; CDE compiles with `-DHAVE_CONFIG_H` so Motif's
-    include needs a resolvable `config.h` on the search path.
-  * **0003** -- make `CDE_INSTALLATION_TOP` / `CDE_CONFIGURATION_TOP`
-    / `CDE_LOGFILES_TOP` / `CDE_DATA_TOP` / `CDE_LIBEXEC_TOP`
-    overridable via `--with-cde-{data,config,state,libexec}-dir`
-    configure flags.
-  * **0004** -- convert raw `"/usr/dt/..."`, `"/etc/dt/..."`,
-    `"/var/dt/..."` string literals in C/C++ source to the
-    `CDE_*_TOP` macros plumbed through by Patch0003.
-  * **0005** -- equivalent cleanup for the `.src` files that go
-    through `tradcpp` at build time.
-  * **0006** -- convert the `contrib/` templates to autoconf `.in`
-    files so they pick up the same substitutions.
-  * **0007** -- add `util/check-fhs.sh`, a validation gate that
-    greps the build tree for stray hardcoded `/usr/dt|/etc/dt|/var/dt`
-    references.
-  * **0008** -- split `CDE_DATA_TOP` from `CDE_INSTALLATION_TOP`
-    (arch-independent data goes to `/usr/share/cde`, binaries stay
-    under `/usr`) and rename `dt{mail,cm}.dt` to `.src` so they get
-    `tradcpp`-substituted.
-  * **0010** -- finish the FHS migration for dtinfo and the data-only
-    directories: fix the second `InfoLibSearchPath` copy of `/usr/dt`
-    missed by Patch0008, and drop the `/share/` infix plus legacy
-    compat symlinks from backdrops/palettes so the install layout
-    matches the compiled-in `DT_BACKDROPSEARCHPATH` /
-    `DTINFOLIBSEARCHPATH` probes.
-  * **0011** -- rewrite the dtinfo ToolTalk ptype start-strings, which
-    bake `/usr/dt` paths into the compiled `types.xdr` at build time
-    and aren't reachable from configure flags. Without this,
-    `DtInfo_LoadInfoLib` returns `TT_ERR_PTYPE_START` and dtinfo
-    never opens from any desktop launch path.
-  * **0012** -- plug two `Makefile.am` misses surfaced by a sweep with
-    `util/check-fhs.sh`: `lib/DtSvc/Makefile.am` was missing
-    `-DCDE_LOGFILES_TOP=` so `DtUtil2/MsgLog.c` and `DtEncap/nls.c`
-    fell through to their `"/var/dt/tmp"` fallbacks; and
-    `programs/dtspcd/Makefile.am` set
-    `-DCDE_CONFIGURATION_TOP="${prefix}"` (a pre-existing upstream
-    typo) which pinned dtspcd's SPC config dir to `PREFIX/config`
-    instead of honoring `--with-cde-config-dir`.
   * **0013** -- make Application Manager action files executable. The
     upstream build copies `programs/types/action` (mode 0644) into
     each appmgr entry (e.g. `Desktop_Apps/Dtcalc`), and dtfile only
@@ -210,9 +165,8 @@ plus a handful of first-boot fixups.
     `#!/bin/sh` shebang to `programs/types/action` so Fedora's
     `brp-mangle-shebangs` doesn't strip the exec bit back off during
     rpm packaging.
-  * **0014** -- route the Help Manager `.hf` family `*.bitmap:` paths
-    through `@CDE_DATA_TOP@` instead of `@prefix@`. With `--prefix=/usr`
-    the latter expands to `/usr/appconfig/help/.../cdelogo.pm` (which
-    doesn't exist), so dthelpview shows "Missing Graphics" beside the
-    "Common Desktop Environment" and "Overview and Basic Desktop
-    Skills" section headers.
+  * **0015** -- wire `programs/dtprintinfo/Dtprintinfo` into the
+    app-defaults build (with a string-free `.tmsg` per locale) so
+    Print Manager actually loads its app-defaults, `#include`s the
+    shared `Dt` resources, and gets the white Help/About pane like
+    every other CDE help viewer. SourceForge ticket #197.
